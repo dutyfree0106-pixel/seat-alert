@@ -1,5 +1,6 @@
 import datetime
 import json
+import urllib.error
 import urllib.request
 
 BIZ_ID = "1359557"  # 대추밭백한의원
@@ -8,19 +9,15 @@ NTFY_TOPIC = "daechu-alert-7492"
 BOOKING_URL = f"https://m.booking.naver.com/booking/13/bizes/{BIZ_ID}/items/{ITEM_ID}?lang=ko&theme=place"
 
 
-def send_alert(found_slots):
+def send_alert(title, message, priority="default", tags="bell"):
   url = f"https://ntfy.sh/{NTFY_TOPIC}"
-  msg = (
-      f"대추밭백한의원 빈자리 발견!\n{', '.join(found_slots[:10])}\n\n바로 예약:"
-      f" {BOOKING_URL}"
-  )
   req = urllib.request.Request(
       url,
-      data=msg.encode("utf-8"),
+      data=message.encode("utf-8"),
       headers={
-          "Title": "Naver Seat Alert",
-          "Priority": "high",
-          "Tags": "rotating_light",
+          "Title": title,
+          "Priority": priority,
+          "Tags": tags,
           "Click": BOOKING_URL,
       },
       method="POST",
@@ -40,14 +37,31 @@ def check_vacancy():
   )
   headers = {
       "User-Agent": (
-          "Mozilla/5.0 (Linux; Android 13; SM-S908N) AppleWebKit/537.36"
+          "Mozilla/5.0 (Linux; Android 13; SM-S908N) AppleWebKit/537.36 "
+          "(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
       ),
+      "Accept": "application/json, text/plain, */*",
+      "Accept-Language": "ko-KR,ko;q=0.9",
       "Referer": BOOKING_URL,
   }
 
   req = urllib.request.Request(api_url, headers=headers)
-  with urllib.request.urlopen(req, timeout=15) as res:
-    data = json.loads(res.read().decode("utf-8"))
+  try:
+    with urllib.request.urlopen(req, timeout=15) as res:
+      raw_text = res.read().decode("utf-8", errors="replace").strip()
+      if not raw_text:
+        print("응답이 비어 있습니다. (네이버 API 차단 또는 엔드포인트 변경 가능)")
+        return
+      data = json.loads(raw_text)
+  except urllib.error.HTTPError as e:
+    print(f"HTTP 오류: {e.code} {e.reason}")
+    return
+  except json.JSONDecodeError:
+    print("JSON 파싱 실패. 응답 앞부분:", raw_text[:200])
+    return
+  except Exception as e:
+    print(f"요청 오류: {e}")
+    return
 
   found = []
   if isinstance(data, dict):
@@ -69,7 +83,11 @@ def check_vacancy():
 
   if found:
     print("빈자리 발견:", found)
-    send_alert(found)
+    msg = (
+        f"대추밭백한의원 빈자리 발견!\n{', '.join(found[:10])}\n\n바로 예약:"
+        f" {BOOKING_URL}"
+    )
+    send_alert("Naver Seat Alert", msg, priority="high", tags="rotating_light")
   else:
     print("현재 예약 가능한 빈자리가 없습니다.")
 
