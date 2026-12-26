@@ -1,13 +1,28 @@
-name: Build APK
+name: Seat Alert Checker
+
 on:
+  schedule:
+    - cron: '*/5 * * * *'
   workflow_dispatch:
+
 jobs:
-  build:
+  check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          distribution: temurin
-          java-version: '17'
-      - run: echo "Ready for Android project files"
+          python-version: '3.11'
+
+      - name: Run vacancy check every 1 minute (5 times)
+        run: |
+          for i in 1 2 3 4 5; do
+            echo "--- [$i/5] 빈자리 확인 시작 ---"
+            python check.py || true
+            if [ "$i" -lt 5 ]; then
+              sleep 60
+            fi
+          done
